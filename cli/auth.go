@@ -74,7 +74,49 @@ func newAuthCmd() *cobra.Command {
 		Short: "Manage the credentials n6kd mcp connects with",
 		Args:  cobra.NoArgs,
 	}
-	cmd.AddCommand(newLoginCmd())
+	cmd.AddCommand(newLoginCmd(), newLogoutCmd())
+	return cmd
+}
+
+func newLogoutCmd() *cobra.Command {
+	var all, debugLogs, jsonLogs bool
+
+	cmd := &cobra.Command{
+		Use:   "logout (SERVER | --all)",
+		Short: "Drop the persistent secrets n6kd auth login stored",
+		Long: "With SERVER (host[:port] or a URL), drops the n6k_refresh and n6k secrets that\n" +
+			"n6kd auth login stored for the server's host:port.\n" +
+			"With --all, drops every such secret. Logins made with --issuer are not dropped.",
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, targets []string) error {
+			cmd.SilenceUsage = true
+			if (len(targets) == 1) == all {
+				return errors.New("exactly one of SERVER or --all is required")
+			}
+
+			log, err := installLogger(debugLogs, jsonLogs)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = log.Sync() }()
+
+			db, err := engine.OpenClient(cmd.Context(), log)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = db.Close() }()
+
+			if all {
+				return logoutAll(cmd, db)
+			}
+			return logoutServer(cmd, db, targets[0])
+		},
+	}
+
+	cmd.Flags().BoolVar(&all, "all", false, "drop the secrets for every server")
+	cmd.Flags().BoolVar(&debugLogs, "debug", os.Getenv("N6KD_DEBUG") != "", "log extension detail")
+	cmd.Flags().BoolVar(&jsonLogs, "json-logging", os.Getenv("N6KD_JSON_LOGGING") != "",
+		"log JSON lines with Cloud Logging severity fields, for log collectors")
 	return cmd
 }
 
