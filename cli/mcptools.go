@@ -33,8 +33,9 @@ func (s *mcpSession) register(server *mcp.Server) {
 	}, s.removeServer)
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "list_catalogs",
-		Description: "List the catalogs a server serves, one name per line; with no server, every " +
-			"server's as server.catalog. Attach one to query it.",
+		Description: "List the catalogs a server serves, one name per line followed by its indented " +
+			"description where it has one; with no server, every server's as server.catalog. " +
+			"Attach one to query it.",
 	}, s.listCatalogs)
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "attach",
@@ -86,23 +87,47 @@ func (s *mcpSession) listCatalogs(ctx context.Context, _ *mcp.CallToolRequest, i
 		if len(names) == 0 {
 			return textResult(sc.name + " serves no catalogs"), nil, nil
 		}
-		return textResult(strings.Join(names, "\n")), nil, nil
+		var lines []string
+		for _, catalog := range names {
+			line, err := s.catalogLine(ctx, sc, catalog, catalog)
+			if err != nil {
+				return nil, nil, err
+			}
+			lines = append(lines, line)
+		}
+		return textResult(strings.Join(lines, "\n")), nil, nil
 	}
 
 	var lines []string
 	for _, name := range slices.Sorted(maps.Keys(s.servers)) {
-		names, err := s.catalogsOf(ctx, s.servers[name])
+		sc := s.servers[name]
+		names, err := s.catalogsOf(ctx, sc)
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s: %w", name, err)
 		}
 		for _, catalog := range names {
-			lines = append(lines, name+"."+catalog)
+			line, err := s.catalogLine(ctx, sc, name+"."+catalog, catalog)
+			if err != nil {
+				return nil, nil, fmt.Errorf("%s: %w", name, err)
+			}
+			lines = append(lines, line)
 		}
 	}
 	if len(lines) == 0 {
 		return textResult("no server serves a catalog"), nil, nil
 	}
 	return textResult(strings.Join(lines, "\n")), nil, nil
+}
+
+func (s *mcpSession) catalogLine(ctx context.Context, sc *serverConn, label, catalog string) (string, error) {
+	docs, _, err := s.catalogDocs(ctx, sc, catalog)
+	if err != nil {
+		return "", err
+	}
+	if docs == nil || docs.Description == "" {
+		return label, nil
+	}
+	return label + "\n  " + docs.Description, nil
 }
 
 func (s *mcpSession) catalogsOf(ctx context.Context, sc *serverConn) ([]string, error) {
