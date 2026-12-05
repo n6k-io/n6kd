@@ -755,6 +755,13 @@ catalogs:
 		t.Errorf("read %+v", read.Contents[0])
 	}
 
+	if got, want := mustCallTool(t, cs, "list_catalogs", map[string]any{"server": "shop"}), "app\n  Orders and their customers"; got != want {
+		t.Errorf("list_catalogs %q, want %q", got, want)
+	}
+	if got, want := mustCallTool(t, cs, "list_catalogs", nil), "shop.app\n  Orders and their customers"; got != want {
+		t.Errorf("list_catalogs %q, want %q", got, want)
+	}
+
 	attached := mustCallTool(t, cs, "attach", map[string]any{"server": "shop", "catalog": "app", "alias": "remote"})
 	want := "successfully\n\nOrders and their customers\n\ntables:\n" +
 		"remote.main.orders: id INTEGER, status VARCHAR\n  One row per order\n  id: order id\n  status: open | shipped\n" +
