@@ -203,6 +203,13 @@ n6kd discovers the issuer's signing keys at boot and checks each token's
 signature, `iss`, `aud`, and `exp`. A token that fails is refused as
 `unauthorized`.
 
+### Auth discovery
+
+`GET /.well-known/n6k-auth` returns the token a client must present:
+`{"mode": "none"}`, `{"mode": "api_key"}`, or `{"mode": "oidc"}`. With
+`--oidc-client-id`, `/.well-known/oauth-protected-resource` also names the
+issuer and client to sign in with.
+
 Every string, boolean, and number claim in the token is available to policy
 predicates as `$name` — `$sub`, `$iss`, `$exp`, `$email`, and any custom
 claim. Array and object claims are left out, and so is `aud` when it is a list.

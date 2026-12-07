@@ -35,7 +35,7 @@ type Config struct {
 	ProtectedResource *ProtectedResource
 	// Ready, when set, is called with the dialable host:port once Run is listening.
 	Ready func(authority string)
-	// Auth only shapes the connect instructions logged at startup.
+	// Auth is served at AuthPath and shapes the connect instructions logged at startup.
 	Auth AuthMode
 }
 
@@ -58,6 +58,10 @@ func (m AuthMode) String() string {
 }
 
 const ProtectedResourcePath = "/.well-known/oauth-protected-resource"
+
+// AuthPath names the token a client must present. RFC 9728 leaves a missing
+// ProtectedResourcePath undefined, so clients cannot infer "no auth" from it.
+const AuthPath = "/.well-known/n6k-auth"
 
 // ProtectedResource is RFC 9728 metadata. client_id is not part of the RFC: it
 // names the client n6kd auth login signs in with.
@@ -249,6 +253,13 @@ func newRouter(cfg Config, eng *engine.Engine, log *zap.SugaredLogger) http.Hand
 	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = w.Write([]byte("ok\n"))
+	})
+
+	r.Get(AuthPath, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(map[string]string{"mode": cfg.Auth.String()}); err != nil {
+			log.Errorf("write %s: %v", AuthPath, err)
+		}
 	})
 
 	if cfg.ProtectedResource != nil {

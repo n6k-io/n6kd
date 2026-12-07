@@ -137,14 +137,17 @@ func deviceLogin(ctx context.Context, resource server.ProtectedResource, out io.
 	}
 	conf := oauth2.Config{ClientID: resource.ClientID, Endpoint: endpoint, Scopes: loginScopes(discovered.ScopesSupported)}
 
-	auth, err := conf.DeviceAuth(ctx)
+	// PKCE: issuers that require it on the device grant (Keycloak, when the
+	// client demands it) refuse the login without; the rest ignore it.
+	verifier := oauth2.GenerateVerifier()
+	auth, err := conf.DeviceAuth(ctx, oauth2.S256ChallengeOption(verifier))
 	if err != nil {
 		return "", "", fmt.Errorf("start device login at %s: %w", endpoint.DeviceAuthURL, err)
 	}
 	if _, err := fmt.Fprintf(out, "Sign in at %s (code: %s)\n", auth.VerificationURI, auth.UserCode); err != nil {
 		return "", "", err
 	}
-	token, err := conf.DeviceAccessToken(ctx, auth)
+	token, err := conf.DeviceAccessToken(ctx, auth, oauth2.VerifierOption(verifier))
 	if err != nil {
 		return "", "", fmt.Errorf("device login: %w", err)
 	}
