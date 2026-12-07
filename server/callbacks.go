@@ -23,6 +23,7 @@ import (
 const (
 	authenticateUDF = "n6kd_authenticate"
 	onTextUDF       = "n6kd_serve_on_text"
+	onRequestUDF    = "n6kd_serve_on_request"
 )
 
 // hosts maps a session id to its session for the duration of its CALL. The id
@@ -40,6 +41,7 @@ type host struct {
 	mu       sync.Mutex
 	rejected bool
 	admitted bool
+	sub      string
 	text     *wstext.Conn
 	mcp      *mcp.ServerSession
 }
@@ -88,9 +90,15 @@ func (h *host) authenticate(token string, capabilities []string) (string, error)
 		}
 		appCapabilities = append(appCapabilities, "mcp")
 	}
+	sub, _ := claims["sub"].(string)
+	if claims != nil {
+		name, _ := claims["preferred_username"].(string)
+		h.log.Infof("authenticated as sub=%q preferred_username=%q", sub, name)
+	}
 	h.log.Debugf("handing session %s to the reactor", h.id.String())
 	h.mu.Lock()
 	h.admitted = true
+	h.sub = sub
 	h.mu.Unlock()
 	return jsonString(map[string]any{"catalogs": h.eng.Catalogs(), "app_capabilities": appCapabilities})
 }
@@ -267,7 +275,24 @@ func registerCallbackUDFs(ctx context.Context, db *sql.DB) error {
 		},
 	}
 
-	for name, udf := range map[string]callbackUDF{authenticateUDF: authenticate, onTextUDF: onText} {
+	onRequest := callbackUDF{
+		config: duckdb.ScalarFuncConfig{
+			InputTypeInfos:      []duckdb.TypeInfo{uuid, varchar},
+			ResultTypeInfo:      varchar,
+			Volatile:            true,
+			SpecialNullHandling: true,
+		},
+		run: func(values []driver.Value) (any, error) {
+			h, err := lookupHost(values[0])
+			if err != nil {
+				return nil, err
+			}
+			event, _ := values[1].(string)
+			return nil, h.onRequest(event)
+		},
+	}
+
+	for name, udf := range map[string]callbackUDF{authenticateUDF: authenticate, onTextUDF: onText, onRequestUDF: onRequest} {
 		if err := duckdb.RegisterScalarUDF(conn, name, udf); err != nil {
 			return fmt.Errorf("register %s: %w", name, err)
 		}

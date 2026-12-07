@@ -101,13 +101,17 @@ func serveWS(w http.ResponseWriter, r *http.Request, checkOrigin func(*http.Requ
 }
 
 func traffic(frames, bytes int64) string {
+	return fmt.Sprintf("%d frames/%s", frames, byteSize(bytes))
+}
+
+func byteSize(bytes int64) string {
 	switch {
 	case bytes >= 1<<20:
-		return fmt.Sprintf("%d frames/%.1f MB", frames, float64(bytes)/(1<<20))
+		return fmt.Sprintf("%.1f MB", float64(bytes)/(1<<20))
 	case bytes >= 1<<10:
-		return fmt.Sprintf("%d frames/%.1f kB", frames, float64(bytes)/(1<<10))
+		return fmt.Sprintf("%.1f kB", float64(bytes)/(1<<10))
 	}
-	return fmt.Sprintf("%d frames/%d B", frames, bytes)
+	return fmt.Sprintf("%d B", bytes)
 }
 
 // upgradeRequest is the request n6k_serve_ws completes the upgrade from. Go
@@ -193,7 +197,7 @@ func serveSession(ctx context.Context, fd int, request string, eng *engine.Engin
 	defer hosts.Delete(h.id)
 	defer h.close()
 
-	callbacks := "authenticate => '" + authenticateUDF + "'"
+	callbacks := "authenticate => '" + authenticateUDF + "', on_request => '" + onRequestUDF + "'"
 	if newMCP != nil {
 		callbacks += ", on_text => '" + onTextUDF + "'"
 	}
