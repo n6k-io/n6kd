@@ -16,7 +16,7 @@ import (
 
 const ExtensionRepoEnv = "N6K_EXTENSION_REPO"
 
-const defaultExtensionRepo = "https://storage.googleapis.com/n6k-duckdb-release"
+const defaultExtensionRepo = "https://n6k-duckdb.t3.tigrisfiles.io"
 
 type InstallOptions struct {
 	// Force re-downloads extensions DuckDB already has; without it INSTALL skips
